@@ -11,7 +11,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
@@ -33,7 +35,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -67,7 +68,7 @@ import java.util.regex.Pattern;
 public class MainActivity extends AppCompatActivity {
     private EditText queryInput;
     private TextView logView;
-    private ProgressBar progress;
+    private DotsView dotsView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
     private SharedPreferences prefs;
@@ -198,6 +199,20 @@ public class MainActivity extends AppCompatActivity {
         setContentView(rootContainer);
     }
 
+    private LinearLayout.LayoutParams modeLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(14, 14, 14, 14);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams fullLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 10, 0, 10);
+        return lp;
+    }
+
     private void showMain() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -218,15 +233,15 @@ public class MainActivity extends AppCompatActivity {
 
         Button autoBtn = makeGlassButton("АВТО", textColor());
         autoBtn.setOnClickListener(v -> { mode = "AUTO"; prefs.edit().putString("mode", mode).apply(); if (logView != null) logView.setText("Режим: АВТО"); });
-        modeRow.addView(autoBtn);
+        modeRow.addView(autoBtn, modeLp());
 
         Button nickBtn = makeGlassButton("ЮЗ", textColor());
         nickBtn.setOnClickListener(v -> { mode = "NICK"; prefs.edit().putString("mode", mode).apply(); if (logView != null) logView.setText("Режим: ЮЗ"); });
-        modeRow.addView(nickBtn);
+        modeRow.addView(nickBtn, modeLp());
 
         Button phoneBtn = makeGlassButton("НОМЕР", textColor());
         phoneBtn.setOnClickListener(v -> { mode = "PHONE"; prefs.edit().putString("mode", mode).apply(); if (logView != null) logView.setText("Режим: НОМЕР"); });
-        modeRow.addView(phoneBtn);
+        modeRow.addView(phoneBtn, modeLp());
 
         panel.addView(modeRow);
 
@@ -235,15 +250,15 @@ public class MainActivity extends AppCompatActivity {
 
         Button fioBtn = makeGlassButton("ФИО", textColor());
         fioBtn.setOnClickListener(v -> { mode = "FIO"; prefs.edit().putString("mode", mode).apply(); if (logView != null) logView.setText("Режим: ФИО"); });
-        modeRow2.addView(fioBtn);
+        modeRow2.addView(fioBtn, modeLp());
 
         Button emailBtn = makeGlassButton("EMAIL", textColor());
         emailBtn.setOnClickListener(v -> { mode = "EMAIL"; prefs.edit().putString("mode", mode).apply(); if (logView != null) logView.setText("Режим: EMAIL"); });
-        modeRow2.addView(emailBtn);
+        modeRow2.addView(emailBtn, modeLp());
 
         Button domainBtn = makeGlassButton("ДОМЕН", textColor());
         domainBtn.setOnClickListener(v -> { mode = "DOMAIN"; prefs.edit().putString("mode", mode).apply(); if (logView != null) logView.setText("Режим: ДОМЕН"); });
-        modeRow2.addView(domainBtn);
+        modeRow2.addView(domainBtn, modeLp());
 
         panel.addView(modeRow2);
 
@@ -251,53 +266,57 @@ public class MainActivity extends AppCompatActivity {
         queryInput.setHint("ЮЗ / номер / ФИО / email / домен (через запятую)");
         queryInput.setHintTextColor(darkTheme ? Color.parseColor("#88FFFFFF") : Color.parseColor("#66000000"));
         queryInput.setTextColor(textColor());
-        queryInput.setBackgroundColor(glassColor());
-        queryInput.setPadding(24, 20, 24, 20);
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setColor(glassColor());
+        inputBg.setCornerRadius(48f);
+        inputBg.setStroke(2, glassStroke());
+        queryInput.setBackground(inputBg);
+        queryInput.setPadding(30, 24, 30, 24);
         panel.addView(queryInput);
 
         startBtn = makeGlassButton("дать хуй в рот", Color.parseColor("#FF3B3B"));
         startBtn.setOnClickListener(v -> startOsint());
-        panel.addView(startBtn);
+        panel.addView(startBtn, fullLp());
 
         cancelBtn = makeGlassButton("СТОП", Color.parseColor("#FF3B3B"));
         cancelBtn.setVisibility(View.GONE);
         cancelBtn.setOnClickListener(v -> {
             cancelled.set(true);
-            progress.setVisibility(View.GONE);
+            dotsView.setVisibility(View.GONE);
             cancelBtn.setVisibility(View.GONE);
             startBtn.setEnabled(true);
             startBtn.setAlpha(1f);
             if (logView != null) logView.append("\nОтменено");
         });
-        panel.addView(cancelBtn);
+        panel.addView(cancelBtn, fullLp());
 
-        progress = new ProgressBar(this);
-        progress.setVisibility(View.GONE);
-        panel.addView(progress);
+        dotsView = new DotsView(this);
+        dotsView.setVisibility(View.GONE);
+        panel.addView(dotsView);
 
         Button archiveBtn = makeGlassButton("АРХИВ", textColor());
         archiveBtn.setOnClickListener(v -> showArchive());
-        panel.addView(archiveBtn);
+        panel.addView(archiveBtn, fullLp());
 
         Button logsBtn = makeGlassButton("ЛОГИ", textColor());
         logsBtn.setOnClickListener(v -> showLogs());
-        panel.addView(logsBtn);
+        panel.addView(logsBtn, fullLp());
 
         Button settingsBtn = makeGlassButton("НАСТРОЙКИ", textColor());
         settingsBtn.setOnClickListener(v -> showSettings());
-        panel.addView(settingsBtn);
+        panel.addView(settingsBtn, fullLp());
 
         Button helpBtn = makeGlassButton("ПОМОЩЬ", textColor());
         helpBtn.setOnClickListener(v -> showHelp());
-        panel.addView(helpBtn);
+        panel.addView(helpBtn, fullLp());
 
         Button supportBtn = makeGlassButton("ТЕХПОДДЕРЖКА", textColor());
         supportBtn.setOnClickListener(v -> showSupport());
-        panel.addView(supportBtn);
+        panel.addView(supportBtn, fullLp());
 
         Button aboutBtn = makeGlassButton("О ПРИЛОЖЕНИИ", textColor());
         aboutBtn.setOnClickListener(v -> showAbout());
-        panel.addView(aboutBtn);
+        panel.addView(aboutBtn, fullLp());
 
         Button themeBtn = makeGlassButton(darkTheme ? "СВЕТЛАЯ ТЕМА" : "ТЁМНАЯ ТЕМА", textColor());
         themeBtn.setOnClickListener(v -> {
@@ -306,7 +325,7 @@ public class MainActivity extends AppCompatActivity {
             buildRoot();
             showMain();
         });
-        panel.addView(themeBtn);
+        panel.addView(themeBtn, fullLp());
 
         root.addView(panel);
 
@@ -347,7 +366,7 @@ public class MainActivity extends AppCompatActivity {
 
         Button backBtn = makeGlassButton("НАЗАД", textColor());
         backBtn.setOnClickListener(v -> showMain());
-        panel.addView(backBtn);
+        panel.addView(backBtn, fullLp());
 
         root.addView(panel);
         setScreen(root);
@@ -372,34 +391,34 @@ public class MainActivity extends AppCompatActivity {
         timeoutInput.setText(String.valueOf(prefs.getInt("timeout", 4000)));
         timeoutInput.setTextColor(textColor());
         timeoutInput.setBackgroundColor(glassColor());
-        panel.addView(timeoutInput);
+        panel.addView(timeoutInput, fullLp());
 
         EditText proxyInput = new EditText(this);
         proxyInput.setText(prefs.getString("proxy", ""));
         proxyInput.setHint("host:port");
         proxyInput.setTextColor(textColor());
         proxyInput.setBackgroundColor(glassColor());
-        panel.addView(proxyInput);
+        panel.addView(proxyInput, fullLp());
 
         EditText proxyUser = new EditText(this);
         proxyUser.setText(prefs.getString("proxyUser", ""));
         proxyUser.setHint("user");
         proxyUser.setTextColor(textColor());
         proxyUser.setBackgroundColor(glassColor());
-        panel.addView(proxyUser);
+        panel.addView(proxyUser, fullLp());
 
         EditText proxyPass = new EditText(this);
         proxyPass.setText(prefs.getString("proxyPass", ""));
         proxyPass.setHint("pass");
         proxyPass.setTextColor(textColor());
         proxyPass.setBackgroundColor(glassColor());
-        panel.addView(proxyPass);
+        panel.addView(proxyPass, fullLp());
 
         CheckBox proxyCheck = new CheckBox(this);
         proxyCheck.setText("Использовать прокси");
         proxyCheck.setTextColor(textColor());
         proxyCheck.setChecked(prefs.getBoolean("useProxy", false));
-        panel.addView(proxyCheck);
+        panel.addView(proxyCheck, fullLp());
 
         Button saveBtn = makeGlassButton("СОХРАНИТЬ", textColor());
         saveBtn.setOnClickListener(v -> {
@@ -415,11 +434,11 @@ public class MainActivity extends AppCompatActivity {
             cachedProxy = null;
             Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show();
         });
-        panel.addView(saveBtn);
+        panel.addView(saveBtn, fullLp());
 
         Button backBtn = makeGlassButton("НАЗАД", textColor());
         backBtn.setOnClickListener(v -> showMain());
-        panel.addView(backBtn);
+        panel.addView(backBtn, fullLp());
 
         root.addView(panel);
         setScreen(root);
@@ -448,7 +467,7 @@ public class MainActivity extends AppCompatActivity {
 
         Button backBtn = makeGlassButton("НАЗАД", textColor());
         backBtn.setOnClickListener(v -> showMain());
-        panel.addView(backBtn);
+        panel.addView(backBtn, fullLp());
 
         root.addView(panel);
         setScreen(root);
@@ -470,22 +489,22 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout panel = makeGlassPanel();
 
         TextView info = new TextView(this);
-        info.setText("Связь с разработчиком:\n\nEmail: gothfeelss@gmail.com\nTelegram: @unlock_ai_bot");
+        info.setText("Связь с разработчиком:\n\nEmail: gothfeelss@gmail.com\nTelegram: @Djdjdjdos_bot");
         info.setTextColor(subTextColor());
         info.setTextSize(15);
         panel.addView(info);
 
         Button mailBtn = makeGlassButton("НАПИСАТЬ НА ПОЧТУ", Color.BLACK);
         mailBtn.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:gothfeelss@gmail.com"))));
-        panel.addView(mailBtn);
+        panel.addView(mailBtn, fullLp());
 
         Button tgBtn = makeGlassButton("НАПИСАТЬ В TELEGRAM", textColor());
-        tgBtn.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/unlock_ai_bot"))));
-        panel.addView(tgBtn);
+        tgBtn.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Djdjdjdos_bot"))));
+        panel.addView(tgBtn, fullLp());
 
         Button backBtn = makeGlassButton("НАЗАД", textColor());
         backBtn.setOnClickListener(v -> showMain());
-        panel.addView(backBtn);
+        panel.addView(backBtn, fullLp());
 
         root.addView(panel);
         setScreen(root);
@@ -511,7 +530,7 @@ public class MainActivity extends AppCompatActivity {
         filter.setHintTextColor(darkTheme ? Color.parseColor("#88FFFFFF") : Color.parseColor("#66000000"));
         filter.setTextColor(textColor());
         filter.setBackgroundColor(glassColor());
-        panel.addView(filter);
+        panel.addView(filter, fullLp());
 
         final LinearLayout listHolder = new LinearLayout(this);
         listHolder.setOrientation(LinearLayout.VERTICAL);
@@ -529,14 +548,14 @@ public class MainActivity extends AppCompatActivity {
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     Button b = makeGlassButton(folder.getName(), textColor());
                     b.setOnClickListener(v -> showResult(folder));
-                    row.addView(b);
+                    row.addView(b, modeLp());
                     Button del = makeGlassButton("УДАЛИТЬ", Color.parseColor("#FF3B3B"));
                     del.setOnClickListener(v -> {
                         deleteRecursive(folder);
                         Toast.makeText(this, "Удалено", Toast.LENGTH_SHORT).show();
                         showArchive();
                     });
-                    row.addView(del);
+                    row.addView(del, modeLp());
                     listHolder.addView(row);
                 }
             });
@@ -564,11 +583,11 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, "Архив очищен", Toast.LENGTH_SHORT).show();
             showArchive();
         });
-        panel.addView(clearAll);
+        panel.addView(clearAll, fullLp());
 
         Button backBtn = makeGlassButton("НАЗАД", textColor());
         backBtn.setOnClickListener(v -> showMain());
-        panel.addView(backBtn);
+        panel.addView(backBtn, fullLp());
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
@@ -621,7 +640,7 @@ public class MainActivity extends AppCompatActivity {
             cm.setPrimaryClip(ClipData.newPlainText("result", contentText));
             Toast.makeText(this, "Скопировано", Toast.LENGTH_SHORT).show();
         });
-        row.addView(copyBtn);
+        row.addView(copyBtn, modeLp());
 
         Button shareBtn = makeGlassButton("ПОДЕЛИТЬСЯ", textColor());
         shareBtn.setOnClickListener(v -> {
@@ -630,7 +649,7 @@ public class MainActivity extends AppCompatActivity {
             share.putExtra(Intent.EXTRA_TEXT, contentText);
             startActivity(Intent.createChooser(share, "Поделиться"));
         });
-        row.addView(shareBtn);
+        row.addView(shareBtn, modeLp());
 
         root.addView(row);
 
@@ -639,18 +658,18 @@ public class MainActivity extends AppCompatActivity {
             if (queryInput != null) queryInput.setText(folder.getName().replace("_", " "));
             showMain();
         });
-        root.addView(repeatBtn);
+        root.addView(repeatBtn, fullLp());
 
         Button delBtn = makeGlassButton("УДАЛИТЬ ПАПКУ", Color.parseColor("#FF3B3B"));
         delBtn.setOnClickListener(v -> {
             deleteRecursive(folder);
             showArchive();
         });
-        root.addView(delBtn);
+        root.addView(delBtn, fullLp());
 
         Button backBtn = makeGlassButton("НАЗАД", textColor());
         backBtn.setOnClickListener(v -> showArchive());
-        root.addView(backBtn);
+        root.addView(backBtn, fullLp());
         setScreen(root);
     }
 
@@ -696,12 +715,12 @@ public class MainActivity extends AppCompatActivity {
                 logFile.delete();
                 showLogs();
             });
-            panel.addView(clearBtn);
+            panel.addView(clearBtn, fullLp());
         }
 
         Button backBtn = makeGlassButton("НАЗАД", textColor());
         backBtn.setOnClickListener(v -> showMain());
-        panel.addView(backBtn);
+        panel.addView(backBtn, fullLp());
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
@@ -765,12 +784,12 @@ public class MainActivity extends AppCompatActivity {
         }
 
         cancelled.set(false);
-        progress.setVisibility(View.GONE);
+        dotsView.setVisibility(View.GONE);
         cancelBtn.setVisibility(View.VISIBLE);
         startBtn.setEnabled(false);
         startBtn.setAlpha(0.5f);
         logView.setText("Сбор...\nРежим: " + mode + "\nЦели: " + targets.length);
-        handler.postDelayed(() -> { if (!cancelled.get()) progress.setVisibility(View.VISIBLE); }, 300);
+        handler.postDelayed(() -> { if (!cancelled.get()) dotsView.setVisibility(View.VISIBLE); }, 300);
 
         pool.execute(() -> {
             StringBuilder all = new StringBuilder();
@@ -787,7 +806,7 @@ public class MainActivity extends AppCompatActivity {
             notifyFinished(query);
             boolean found = hasResults(result);
             handler.post(() -> {
-                progress.setVisibility(View.GONE);
+                dotsView.setVisibility(View.GONE);
                 cancelBtn.setVisibility(View.GONE);
                 startBtn.setEnabled(true);
                 startBtn.setAlpha(1f);
@@ -1112,5 +1131,42 @@ public class MainActivity extends AppCompatActivity {
         int start = idx + marker.length();
         int end = html.indexOf("\"", start);
         return end == -1 ? "—" : html.substring(start, end);
+    }
+
+    private static class DotsView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int phase = 0;
+        private final Handler h = new Handler(Looper.getMainLooper());
+        private final Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                phase = (phase + 1) % 3;
+                invalidate();
+                h.postDelayed(this, 250);
+            }
+        };
+
+        public DotsView(Context context) {
+            super(context);
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.FILL);
+            setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 70));
+            h.post(tick);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float r = 7f;
+            float gap = 24f;
+            for (int i = 0; i < 3; i++) {
+                float x = cx + (i - 1) * gap;
+                paint.setAlpha(i == phase ? 255 : (i == (phase + 1) % 3 ? 140 : 60));
+                canvas.drawCircle(x, cy, r, paint);
+            }
+        }
     }
 }
